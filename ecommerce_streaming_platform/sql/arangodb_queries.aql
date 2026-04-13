@@ -1,0 +1,21 @@
+// 1. User -> product -> category -> other products
+FOR p,e,v IN 1..3 OUTBOUND 'users/u_0001' GRAPH 'ecommerce_reco_graph'
+    OPTIONS { bfs: true, uniqueVertices: 'global' }
+    FILTER IS_SAME_COLLECTION('products',v)
+    RETURN DISTINCT v
+
+// 2. Similar users through shared purchases
+LET purchased=(FOR e IN PURCHASED FILTER e._from=='users/u_0001' RETURN e._to)
+FOR other IN users
+    FILTER other._id!='users/u_0001'
+    LET overlap=(FOR e IN PURCHASED FILTER e._from==other._id AND e._to IN purchased RETURN 1)
+    FILTER LENGTH(overlap)>0
+    RETURN {user:other._key,shared_count:LENGTH(overlap)}
+
+// 3. Brand-driven recommendations
+FOR purchased IN PURCHASED
+    FILTER purchased._from=='users/u_0001'
+    FOR brandEdge IN OUTBOUND purchased._to OF_BRAND
+        FOR productEdge IN INBOUND brandEdge._to OF_BRAND
+            FILTER productEdge._from!=purchased._to
+            RETURN DISTINCT productEdge._from
